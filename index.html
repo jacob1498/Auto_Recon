@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Automated Reconciliation Tool</title>
+    <!-- This script is from SheetJS, a library to read and write Excel files in JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f7f9;
+            color: #333;
+            margin: 0;
+            padding: 40px 20px;
+        }
+        .container {
+            background: #fff;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            max-width: 1200px; /* Increased width for better landscape viewing */
+            width: 100%;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+        }
+        p {
+            color: #7f8c8d;
+            margin-bottom: 30px;
+        }
+        .file-input {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #34495e;
+        }
+        input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #bdc3c7;
+            border-radius: 5px;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        button:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+        .spinner {
+            display: none;
+            width: 18px;
+            height: 18px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        button.loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        button.loading .button-text { display: none; }
+        button.loading .spinner {
+            display: block;
+        }
+        .action-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+        #clearButton {
+            background-color: #e74c3c; /* Red for clear/reset */
+        }
+        #clearButton:hover {
+            background-color: #c0392b;
+        }
+        .sheet-selector-container {
+            margin-top: 10px;
+        }
+        #status {
+            margin-top: 20px;
+            font-weight: bold;
+        }
+        .settings-container {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 25px;
+            text-align: left;
+            background-color: #fdfdfd;
+        }
+        .settings-container h3 {
+            margin-top: 0;
+            text-align: center;
+            color: #34495e;
+        }
+        .settings-desc {
+            font-size: 13px;
+            text-align: center;
+            margin-top: -10px;
+            margin-bottom: 15px;
+        }
+        .settings-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .setting-item input[type="text"] {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 8px;
+        }
+        .setting-checkbox {
+            margin-top: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .preview-box {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 10px;
+            background-color: #fafafa;
+            text-align: left;
+            margin-bottom: 20px;
+        }
+        .preview-box h4 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            font-size: 14px;
+            color: #34495e;
+            border-bottom: 1px solid #e0e0e0;
+            padding-bottom: 5px;
+        }
+        .preview-box table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+        .preview-box th, .preview-box td {
+            border: 1px solid #e0e0e0;
+            padding: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 120px;
+        }
+        .sheet-selector {
+            width: 100%;
+            padding: 8px;
+            margin-top: 5px;
+            border: 1px solid #bdc3c7;
+            border-radius: 5px;
+        }
+        .preview-box th {
+            background-color: #ecf0f1;
+            font-weight: 600;
+        }
+        .result-container {
+            margin-top: 25px;
+            width: 100%;
+            text-align: left;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Automated Reconciliation Tool</h1>
+    <p>Upload your current and reference reports to automatically populate previous remarks.</p>
+
+    <div class="settings-container">
+        <h3>Configuration</h3>
+        <p class="settings-desc">Ensure these column names exactly match the headers in your files shown in the previews below.</p>
+        <div class="settings-grid">
+            <div class="setting-item">
+                <label for="idHeader">ID Column Header</label>
+                <input type="text" id="idHeader" value="Transaction ID">
+            </div>
+            <div class="setting-item">
+                <label for="remarksHeader">Remarks Column Header</label>
+                <input type="text" id="remarksHeader" value="Remarks">
+            </div>
+        </div>
+        <div class="setting-checkbox">
+            <input type="checkbox" id="overwriteCheckbox">
+            <label for="overwriteCheckbox" style="margin-bottom:0; font-weight:normal;">Overwrite existing remarks in the Current Report</label>
+        </div>
+    </div>
+
+    <div class="file-input">
+        <label for="currentFile">1. Upload Current Report</label>
+        <input type="file" id="currentFile" accept=".xlsx, .xls, .csv">
+        <div id="currentSheetSelectorContainer" class="sheet-selector-container"></div>
+    </div>
+    <div id="currentPreview"></div>
+
+    <div class="file-input">
+        <label for="referenceFile">2. Upload Reference Report (Yesterday's)</label>
+        <input type="file" id="referenceFile" accept=".xlsx, .xls, .csv">
+        <div id="referenceSheetSelectorContainer" class="sheet-selector-container"></div>
+    </div>
+    <div id="referencePreview"></div>
+
+    <div class="action-buttons">
+        <button id="runButton">
+            <span class="button-text">Run Reconciliation</span>
+            <div class="spinner"></div>
+        </button>
+        <button id="clearButton" type="button">Clear All</button>
+        <button id="exportButton" disabled>Export Reconciled Report</button>
+    </div>
+
+    <div class="result-container">
+        <div id="resultPreview"></div>
+    </div>
+
+    <div id="status"></div>
+</div>
+
+<script>
+    const currentFileInput = document.getElementById('currentFile');
+    const referenceFileInput = document.getElementById('referenceFile');
+    const runButton = document.getElementById('runButton');
+    const statusDiv = document.getElementById('status');
+    const exportButton = document.getElementById('exportButton');
+    const clearButton = document.getElementById('clearButton');
+
+    let reconciledRawData = null; // To store the reconciled data for preview/export
+    let currentWorkbook = null;
+    let referenceWorkbook = null;
+
+    runButton.addEventListener('click', handleReconciliation);
+    currentFileInput.addEventListener('change', (e) => handleFileSelect(e.target, 'current'));
+    referenceFileInput.addEventListener('change', (e) => handleFileSelect(e.target, 'reference'));
+    exportButton.addEventListener('click', handleExport);
+    clearButton.addEventListener('click', handleClear);
+
+
+    async function handleReconciliation() {
+        // Get config from UI elements, trimming whitespace
+        const ID_COLUMN_HEADER = document.getElementById('idHeader').value.trim();
+        const REMARKS_COLUMN_HEADER = document.getElementById('remarksHeader').value.trim();
+        const overwriteExisting = document.getElementById('overwriteCheckbox').checked;
+
+        if (!ID_COLUMN_HEADER || !REMARKS_COLUMN_HEADER) {
+            updateStatus("Configuration Error: Please provide both ID and Remarks column headers.", "error");
+            return;
+        }
+
+        if (!currentFileInput.files[0] || !referenceFileInput.files[0]) {
+            updateStatus("Please select both files before running.", "error");
+            return;
+        }
+
+        const currentSheetSelector = document.getElementById('currentSheetSelector');
+        const referenceSheetSelector = document.getElementById('referenceSheetSelector');
+
+        const currentSheetName = currentSheetSelector ? currentSheetSelector.value : null;
+        const referenceSheetName = referenceSheetSelector ? referenceSheetSelector.value : null;
+
+        const { width, height } = runButton.getBoundingClientRect();
+        runButton.style.width = `${width}px`;
+        runButton.style.height = `${height}px`;
+        runButton.disabled = true;
+        runButton.classList.add('loading');
+        exportButton.disabled = true; // Disable export until new reconciliation is done
+        updateStatus("Processing files...", "info");
+
+        try {
+            // Step 1: Read the reference file and create a lookup map.
+            const referenceData = getSheetData(referenceWorkbook, referenceSheetName);
+            if (referenceData.length < 1) throw new Error("Reference file is empty or invalid.");
+
+            const refHeaders = referenceData[0];
+            const refIdIndex = refHeaders.indexOf(ID_COLUMN_HEADER);
+            const refRemarksIndex = refHeaders.indexOf(REMARKS_COLUMN_HEADER);
+
+            if (refIdIndex === -1) throw new Error(`ID column "${ID_COLUMN_HEADER}" not found in the Reference file.`);
+            if (refRemarksIndex === -1) throw new Error(`Remarks column "${REMARKS_COLUMN_HEADER}" not found in the Reference file.`);
+
+            const remarksMap = new Map();
+            for (let i = 1; i < referenceData.length; i++) {
+                const id = referenceData[i][refIdIndex];
+                const remark = referenceData[i][refRemarksIndex];
+                if (id !== undefined && id !== '') {
+                    remarksMap.set(String(id), remark);
+                }
+            }
+            updateStatus(`Found ${remarksMap.size} items in the reference file.`, "info");
+
+            // Step 2: Read the current file.
+            const currentData = getSheetData(currentWorkbook, currentSheetName);
+            if (currentData.length < 1) throw new Error("Current file is empty or invalid.");
+
+            const currentHeaders = currentData[0];
+            const currentIdIndex = currentHeaders.indexOf(ID_COLUMN_HEADER);
+            let currentRemarksIndex = currentHeaders.indexOf(REMARKS_COLUMN_HEADER);
+
+            if (currentIdIndex === -1) throw new Error(`ID column "${ID_COLUMN_HEADER}" not found in the Current file.`);
+
+            // If the remarks column doesn't exist in the current file, add it.
+            if (currentRemarksIndex === -1) {
+                currentHeaders.push(REMARKS_COLUMN_HEADER);
+                currentRemarksIndex = currentHeaders.length - 1;
+            }
+
+            let updatedCount = 0;
+
+            // Step 3: Loop through the current data and update remarks using the map.
+            for (let i = 1; i < currentData.length; i++) {
+                const row = currentData[i];
+                const id = row[currentIdIndex];
+
+                if (id !== undefined && remarksMap.has(String(id))) {
+                    const oldRemark = row[currentRemarksIndex];
+                    const newRemark = remarksMap.get(String(id));
+
+                    // Update if 'overwrite' is checked, or if the current remark is blank/null/undefined.
+                    if (overwriteExisting || !oldRemark) {
+                        // Only count as an update if the value actually changes.
+                        if (oldRemark !== newRemark) {
+                            row[currentRemarksIndex] = newRemark;
+                            updatedCount++;
+                        }
+                    }
+                }
+            }
+
+            updateStatus(`Reconciliation complete. ${updatedCount} remarks were updated.`, "success");
+            reconciledRawData = currentData; // Store the modified data
+            displayPreview(reconciledRawData, null, 'resultPreview', 'Reconciled Report');
+            exportButton.disabled = false; // Enable export button
+
+        } catch (error) {
+            console.error("An error occurred:", error);
+            updateStatus(`Error: ${error.message}. Check console for details.`, "error");
+        } finally {
+            runButton.disabled = false;
+            runButton.classList.remove('loading');
+            runButton.style.width = '';
+            runButton.style.height = '';
+        }
+    }
+
+    async function handleExport() {
+        if (!reconciledRawData) {
+            updateStatus("No reconciled data to export. Run reconciliation first.", "error");
+            return;
+        }
+        try {
+            const newWorksheet = XLSX.utils.aoa_to_sheet(reconciledRawData);
+            const newWorkbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(newWorkbook, newWorksheet, "Reconciled Data");
+            XLSX.writeFile(newWorkbook, "Reconciled_Report.xlsx");
+            updateStatus("Reconciled report exported successfully!", "success");
+        } catch (error) {
+            console.error("Error exporting file:", error);
+            updateStatus(`Error exporting file: ${error.message}`, "error");
+        }
+    }
+
+    function handleClear() {
+        // Reset file inputs
+        currentFileInput.value = '';
+        referenceFileInput.value = '';
+
+        // Clear previews and sheet selectors
+        document.getElementById('currentPreview').innerHTML = '';
+        document.getElementById('referencePreview').innerHTML = '';
+        document.getElementById('resultPreview').innerHTML = '';
+        document.getElementById('currentSheetSelectorContainer').innerHTML = '';
+        document.getElementById('referenceSheetSelectorContainer').innerHTML = '';
+
+        // Reset preview box classes
+        document.getElementById('currentPreview').className = '';
+        document.getElementById('referencePreview').className = '';
+
+        // Reset status and buttons
+        updateStatus('', 'info'); // Clear status
+        exportButton.disabled = true;
+
+        // Reset data
+        reconciledRawData = null;
+        currentWorkbook = null;
+        referenceWorkbook = null;
+    }
+
+    /**
+     * Reads a file into a Workbook object.
+     * @param {File} file - The file to read.
+     * @returns {Promise<Object>} A promise that resolves with the workbook.
+     */
+    function readWorkbook(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const data = new Uint8Array(event.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    resolve(workbook);
+                } catch (e) {
+                    reject(e);
+                }
+            };
+            reader.onerror = (error) => reject(error);
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    /**
+     * Extracts data from a specific sheet in a workbook.
+     * @param {Object} workbook - The workbook object.
+     * @param {string | null} sheetName - The sheet name. Defaults to first sheet.
+     * @returns {Array<Array<any>>} The data as an array of arrays.
+     */
+    function getSheetData(workbook, sheetName) {
+        if (!workbook) return [];
+        const targetSheetName = sheetName || workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[targetSheetName];
+        return XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null });
+    }
+
+    /**
+     * Updates the status message on the page.
+     * @param {string} message - The message to display.
+     * @param {string} type - 'info', 'success', or 'error'.
+     */
+    function updateStatus(message, type) {
+        statusDiv.textContent = message;
+        if (type === 'success') {
+            statusDiv.style.color = '#27ae60';
+        } else if (type === 'error') {
+            statusDiv.style.color = '#c0392b';
+        } else {
+            statusDiv.style.color = '#2980b9';
+        }
+    }
+
+    /**
+     * Reads a file and displays a preview of the first 5 rows in a table.
+     * @param {File} file - The file to preview.
+     * @param {string | null} sheetName - The name of the sheet to preview.
+     * @param {string} elementId - The ID of the div to display the preview in.
+     * @param {string} title - The title for the preview box.
+     */
+    async function handleFileSelect(inputElement, typePrefix) {
+        const file = inputElement.files[0];
+        const sheetSelectorContainer = document.getElementById(`${typePrefix}SheetSelectorContainer`);
+        const previewDiv = document.getElementById(`${typePrefix}Preview`);
+        const previewTitle = typePrefix === 'current' ? 'Current Report' : 'Reference Report';
+
+        // Clear previous selector and preview
+        sheetSelectorContainer.innerHTML = '';
+        previewDiv.innerHTML = '';
+        previewDiv.className = '';
+        
+        // Reset workbook variable for this type
+        if (typePrefix === 'current') currentWorkbook = null;
+        else referenceWorkbook = null;
+
+        if (!file) return;
+
+        try {
+            const workbook = await readWorkbook(file);
+            
+            if (typePrefix === 'current') currentWorkbook = workbook;
+            else referenceWorkbook = workbook;
+
+            const sheetNames = workbook.SheetNames;
+
+            if (sheetNames.length > 1) {
+                let selectorHTML = `<label for="${typePrefix}SheetSelector">Select Sheet:</label><select id="${typePrefix}SheetSelector" class="sheet-selector">`;
+                sheetNames.forEach(name => {
+                    selectorHTML += `<option value="${name}">${name}</option>`;
+                });
+                selectorHTML += `</select>`;
+                sheetSelectorContainer.innerHTML = selectorHTML;
+
+                document.getElementById(`${typePrefix}SheetSelector`).addEventListener('change', (e) => {
+                    const data = getSheetData(workbook, e.target.value);
+                    displayPreview(data, null, `${typePrefix}Preview`, previewTitle);
+                });
+            }
+            
+            // Display preview for the first sheet initially
+            const data = getSheetData(workbook, sheetNames[0]);
+            displayPreview(data, null, `${typePrefix}Preview`, previewTitle);
+
+        } catch (error) {
+            updateStatus(`Error reading file ${file.name}: ${error.message}`, 'error');
+        }
+    }
+
+    async function displayPreview(file, sheetName, elementId, title) {
+        const previewDiv = document.getElementById(elementId);
+        if (!file) {
+            previewDiv.innerHTML = '';
+            previewDiv.className = ''; // Remove class if file is cleared
+            return;
+        }
+
+        // Add the preview-box class to the container div itself
+        previewDiv.className = 'preview-box';
+
+        try {
+            let data;
+            if (Array.isArray(file)) { 
+                data = file; // Already an array of arrays
+            } else {
+                previewDiv.innerHTML = `<h4>${title}</h4><p>Invalid data source for preview.</p>`;
+                return;
+            }
+
+            if (data.length === 0) {
+                previewDiv.innerHTML = `<h4>${title}</h4><p>File is empty or could not be read.</p>`;
+                return;
+            }
+
+            const headers = data[0] || [];
+            const previewData = data.slice(1, 6); // Get first 5 data rows
+
+            let tableHTML = `<h4>${title}</h4><table><thead><tr>`;
+            headers.forEach(header => {
+                // Sanitize header to prevent issues with null/undefined
+                tableHTML += `<th>${header !== null && header !== undefined ? header : ''}</th>`;
+            });
+            tableHTML += `</tr></thead><tbody>`;
+
+            previewData.forEach(row => {
+                tableHTML += `<tr>`;
+                headers.forEach((header, index) => {
+                    const cellValue = row[index];
+                    tableHTML += `<td>${cellValue !== undefined && cellValue !== null ? cellValue : ''}</td>`;
+                });
+                tableHTML += `</tr>`;
+            });
+
+            tableHTML += `</tbody></table>`;
+            previewDiv.innerHTML = tableHTML;
+        } catch (error) {
+            previewDiv.innerHTML = `<h4>${title}</h4><p>Error reading file: ${error.message}</p>`;
+        }
+    }
+</script>
+
+</body>
+</html>
